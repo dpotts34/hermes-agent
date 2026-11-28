@@ -559,6 +559,9 @@ gateway:
     label_cost_included: "Koste: ingesluit"
     label_context: "Konteks: {used} / {total} ({pct}%)"
     label_compressions: "Saamperserings: {count}"
+    label_prompt_cache: "Prompt-kas: {state}"
+    cache_live: "lewendig, {remaining} oor (tot {until})"
+    cache_cold: "koud (die volgende boodskap verwerk die volle prompt weer)"
     breakdown_header: "🧩 **Konteksverdeling** _(geskat)_"
     breakdown_line: "• {label}: ~{count} ({pct}%)"
     breakdown_cat_system_prompt: "Stelselopdrag"
@@ -1493,21 +1496,9 @@ platform:
       expired: "Daardie versoek het verval — stuur jou boodskap weer."
     standalone:
       attachments_not_deliverable: "[{count} aanhegsel(s) gegenereer; nie afleverbaar vanaf cron nie]"
-  wecom:
-    media:
-      kind_image: "Beeld"
-      kind_video: "Video"
-      kind_voice: "Stemboodskap"
-      file_too_large: "Lêergrootte {size_mb}MB oorskry WeCom se limiet van 20MB en kan nie gestuur word nie. Probeer die lêer saampers of kleiner maak."
-      voice_format_downgraded: "Stemformaat {content_type} word nie ondersteun nie (WeCom aanvaar slegs AMR); eerder as 'n lêer gestuur."
-      size_downgraded: "{label}-grootte {size_mb}MB oorskry die limiet van {cap}; eerder as 'n lêer gestuur."
   email:
     image_line: "Beeld: {url}"
     standalone_subject: "Hermes Agent"
-  dingtalk:
-    emotion:
-      thinking: "🤔Dink"
-      done: "🥳Klaar"
   irc:
     quit_message: "Hermes Agent skakel af"
     standalone_quit: "afgelewer"
@@ -2682,6 +2673,8 @@ cli:
     ctx_fallback: " terugval"
     ctx_unknown: "ktx --"
     yolo_badge: "⚠ YOLO"
+    cache_live: "● lewendig"
+    cache_cold: "○ koud"
     stash_header_one: "📌 Bergplek ({count} item)"
     stash_header_other: "📌 Bergplek ({count} items)"
     stash_footer: "↑↓ Enter=herstel  D=skrap  Esc"
@@ -3390,6 +3383,7 @@ cli:
     label_current_context: "Huidige konteks:"
     label_messages: "Boodskappe:"
     label_compressions: "Saamperserings:"
+    label_prompt_cache: "Prompt-kas:"
   verbose:
     label_off: "Gereedskap-vordering: AF"
     detail_off: "stil modus, net die finale antwoord."

@@ -559,6 +559,9 @@ gateway:
     label_cost_included: "Стоимость: включено"
     label_context: "Контекст: {used} / {total} ({pct}%)"
     label_compressions: "Сжатий: {count}"
+    label_prompt_cache: "Кэш промпта: {state}"
+    cache_live: "активен, осталось {remaining} (до {until})"
+    cache_cold: "остыл (следующее сообщение заново обработает весь промпт)"
     breakdown_header: "🧩 **Разбивка контекста** _(оценка)_"
     breakdown_line: "• {label}: ~{count} ({pct}%)"
     breakdown_cat_system_prompt: "Системный промпт"
@@ -1493,21 +1496,9 @@ platform:
       expired: "Этот запрос истёк — отправьте сообщение ещё раз."
     standalone:
       attachments_not_deliverable: "[Создано вложений: {count}; из cron доставить нельзя]"
-  wecom:
-    media:
-      kind_image: "Изображение"
-      kind_video: "Видео"
-      kind_voice: "Голосовое сообщение"
-      file_too_large: "Размер файла {size_mb} МБ превышает лимит WeCom в 20 МБ, отправить его нельзя. Попробуйте сжать файл или уменьшить его размер."
-      voice_format_downgraded: "Голосовой формат {content_type} не поддерживается (WeCom принимает только AMR); отправлено как файл."
-      size_downgraded: "{label}: размер {size_mb} МБ превышает лимит {cap}; отправлено как файл."
   email:
     image_line: "Изображение: {url}"
     standalone_subject: "Hermes Agent"
-  dingtalk:
-    emotion:
-      thinking: "🤔Думаю"
-      done: "🥳Готово"
   irc:
     quit_message: "Hermes Agent завершает работу"
     standalone_quit: "доставлено"
@@ -2682,6 +2673,8 @@ cli:
     ctx_fallback: " по умолчанию"
     ctx_unknown: "ctx --"
     yolo_badge: "⚠ YOLO"
+    cache_live: "● активен"
+    cache_cold: "○ остыл"
     stash_header_one: "📌 Отложено ({count} элемент)"
     stash_header_other: "📌 Отложено (элементов: {count})"
     stash_footer: "↑↓ Enter=восстановить  D=удалить  Esc"
@@ -3390,6 +3383,7 @@ cli:
     label_current_context: "Текущий контекст:"
     label_messages: "Сообщений:"
     label_compressions: "Сжатий:"
+    label_prompt_cache: "Кэш промпта:"
   verbose:
     label_off: "Прогресс инструментов: OFF"
     detail_off: "тихий режим, только итоговый ответ."

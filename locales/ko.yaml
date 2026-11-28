@@ -559,6 +559,9 @@ gateway:
     label_cost_included: "비용: 포함됨"
     label_context: "컨텍스트: {used} / {total} ({pct}%)"
     label_compressions: "압축: {count}"
+    label_prompt_cache: "프롬프트 캐시: {state}"
+    cache_live: "활성, {remaining} 남음 ({until}까지)"
+    cache_cold: "만료됨 (다음 메시지에서 전체 프롬프트를 다시 처리합니다)"
     breakdown_header: "🧩 **컨텍스트 분석** _(추정치)_"
     breakdown_line: "• {label}: 약 {count} ({pct}%)"
     breakdown_cat_system_prompt: "시스템 프롬프트"
@@ -1493,21 +1496,9 @@ platform:
       expired: "요청이 만료됐어요 — 메시지를 다시 보내 주세요."
     standalone:
       attachments_not_deliverable: "[첨부 파일 {count}개 생성됨; 크론에서는 전송할 수 없어요]"
-  wecom:
-    media:
-      kind_image: "이미지"
-      kind_video: "동영상"
-      kind_voice: "음성 메시지"
-      file_too_large: "파일 크기 {size_mb}MB가 WeCom의 20MB 한도를 넘어 보낼 수 없어요. 파일을 압축하거나 크기를 줄여 보세요."
-      voice_format_downgraded: "음성 형식 {content_type}은(는) 지원되지 않아요 (WeCom은 AMR만 허용). 대신 파일로 보냈어요."
-      size_downgraded: "{label} 크기 {size_mb}MB가 {cap} 한도를 넘어 대신 파일로 보냈어요."
   email:
     image_line: "이미지: {url}"
     standalone_subject: "Hermes Agent"
-  dingtalk:
-    emotion:
-      thinking: "🤔생각 중"
-      done: "🥳완료"
   irc:
     quit_message: "Hermes Agent를 종료하는 중"
     standalone_quit: "전송됨"
@@ -2682,6 +2673,8 @@ cli:
     ctx_fallback: " 기본값"
     ctx_unknown: "ctx --"
     yolo_badge: "⚠ YOLO"
+    cache_live: "● 활성"
+    cache_cold: "○ 만료"
     stash_header_one: "📌 스태시 ({count}개 항목)"
     stash_header_other: "📌 스태시 ({count}개 항목)"
     stash_footer: "↑↓ Enter=복원  D=삭제  Esc"
@@ -3390,6 +3383,7 @@ cli:
     label_current_context: "현재 컨텍스트:"
     label_messages: "메시지:"
     label_compressions: "압축 횟수:"
+    label_prompt_cache: "프롬프트 캐시:"
   verbose:
     label_off: "도구 진행 표시: OFF"
     detail_off: "조용한 모드, 최종 응답만 표시해요."

@@ -153,19 +153,6 @@ def _installed_dir(home: Path, entry) -> Optional[Path]:
     return plugins / entry.name if (plugins / entry.name).is_dir() else None
 
 
-def _entry_spellings(entry, target: Optional[Path]) -> tuple[str, ...]:
-    """Every config-list spelling that may name *entry* (catalog key, installed dir name, manifest name)."""
-    names = {entry.name}
-    if target is not None:
-        names.add(target.name)
-        try:
-            from hermes_yaml import safe_load
-            names.add(str((safe_load((target / "plugin.yaml").read_text(encoding="utf-8-sig")) or {}).get("name") or ""))
-        except (OSError, ValueError, AttributeError):  # no or malformed manifest: the dir names count
-            pass
-    return tuple(sorted(names - {""}))
-
-
 def _settled(home: Path, entry) -> bool:
     """*home* already has *entry*: a plugin the user explicitly disabled, a tree the user put there
     (enabled or not, it is theirs), or one an earlier automatic attempt left that someone has since
@@ -173,8 +160,12 @@ def _settled(home: Path, entry) -> bool:
     marker so a crashed automatic attempt never deletes or re-enables a plugin the user disabled."""
     from hermes_cli.left_core_migration import _plugins_listed
     from hermes_cli.memory_provider_migration import _failure_stamp
+    from hermes_cli.plugin_identity import plugin_identity, tree_identity
     target = _installed_dir(home, entry)
-    enabled, disabled = _plugins_listed(home, _entry_spellings(entry, target))
+    # Judged by the names the loader gives the tree (its core-era keys too), else the catalog name's.
+    identity = plugin_identity(entry.name) if target is None else tree_identity(home / "plugins", target,
+                                                                                 default=entry.name)
+    enabled, disabled = _plugins_listed(home, identity)
     if disabled:
         return True
     if _installing(home, entry).exists():
@@ -345,9 +336,14 @@ def _install_defaults_for_homes(
         summary["owed"].append("live catalog")
     if not resolved_entries:
         return summary
+    from contextlib import nullcontext
+    from hermes_cli.plugins_cmd_install import shared_clones
     acquire_lock = lock if lock is not None else (lambda: installer_lock(wait))
     asked = time.monotonic()
-    with acquire_lock():  # never two installers in one home (an update tail beside a detached child)
+    # The lock: never two installers in one home (an update tail beside a detached child). Every home
+    # installs each entry at the same catalog pin, so one clone serves them all; each home's install
+    # still runs whole (kill list, scan, record, publish, enable) from its own copy of it.
+    with acquire_lock(), (shared_clones() if len(homes) > 1 else nullcontext()):
         locked = time.monotonic()
         for home in homes:
             try:

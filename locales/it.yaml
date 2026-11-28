@@ -559,6 +559,9 @@ gateway:
     label_cost_included: "Costo: incluso"
     label_context: "Contesto: {used} / {total} ({pct}%)"
     label_compressions: "Compressioni: {count}"
+    label_prompt_cache: "Cache del prompt: {state}"
+    cache_live: "attiva, restano {remaining} (fino alle {until})"
+    cache_cold: "fredda (il prossimo messaggio rielabora tutto il prompt)"
     breakdown_header: "🧩 **Suddivisione del contesto** _(stimata)_"
     breakdown_line: "• {label}: ~{count} ({pct}%)"
     breakdown_cat_system_prompt: "Prompt di sistema"
@@ -1493,21 +1496,9 @@ platform:
       expired: "Questa richiesta è scaduta — invia di nuovo il messaggio."
     standalone:
       attachments_not_deliverable: "[Allegati generati: {count}; non consegnabili da cron]"
-  wecom:
-    media:
-      kind_image: "Immagine"
-      kind_video: "Video"
-      kind_voice: "Messaggio vocale"
-      file_too_large: "La dimensione del file ({size_mb}MB) supera il limite di 20MB di WeCom e non può essere inviato. Prova a comprimere il file o a ridurne la dimensione."
-      voice_format_downgraded: "Il formato vocale {content_type} non è supportato (WeCom accetta solo AMR); inviato come file."
-      size_downgraded: "{label}: la dimensione di {size_mb}MB supera il limite di {cap}; inviato come file."
   email:
     image_line: "Immagine: {url}"
     standalone_subject: "Hermes Agent"
-  dingtalk:
-    emotion:
-      thinking: "🤔Sto ragionando"
-      done: "🥳Fatto"
   irc:
     quit_message: "Hermes Agent in arresto"
     standalone_quit: "consegnato"
@@ -2682,6 +2673,8 @@ cli:
     ctx_fallback: " predefinito"
     ctx_unknown: "ctx --"
     yolo_badge: "⚠ YOLO"
+    cache_live: "● attiva"
+    cache_cold: "○ fredda"
     stash_header_one: "📌 Stash ({count} elemento)"
     stash_header_other: "📌 Stash ({count} elementi)"
     stash_footer: "↑↓ Enter=ripristina  D=elimina  Esc"
@@ -3390,6 +3383,7 @@ cli:
     label_current_context: "Contesto attuale:"
     label_messages: "Messaggi:"
     label_compressions: "Compressioni:"
+    label_prompt_cache: "Cache del prompt:"
   verbose:
     label_off: "Avanzamento strumenti: OFF"
     detail_off: "modalità silenziosa, solo la risposta finale."
