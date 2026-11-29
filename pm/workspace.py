@@ -313,20 +313,30 @@ print(json.dumps({
 """
 
 
+# Interpreter (resolved path, stat identity) -> its marker environment. A worker serving a pass of
+# requests (pm.client.one_worker) asks the same interpreter once instead of once per request.
+_TARGET_ENVIRONMENTS: dict[tuple, dict[str, str]] = {}
+
+
 def _target_environment(python: Path) -> dict[str, str]:
     """The PEP 508 marker environment of the interpreter that installs the generation.
 
     Asked of *python* rather than taken from this process, because PM can run under a
     bootstrap Python (an older Termux interpreter reports ``linux``) while uv evaluates
-    markers against *python*.
+    markers against *python*. A replaced interpreter (new inode, size or mtime) is asked again.
     """
     import subprocess
 
     from pm.filesystem import native
 
-    probe = subprocess.run([native(python), "-I", "-c", _MARKER_ENVIRONMENT_PROBE],
-                           capture_output=True, text=True, encoding="utf-8", check=True, timeout=60)
-    return json.loads(probe.stdout)
+    resolved = Path(native(python)).resolve()
+    stat = resolved.stat()
+    key = (str(resolved), stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    if key not in _TARGET_ENVIRONMENTS:
+        probe = subprocess.run([native(python), "-I", "-c", _MARKER_ENVIRONMENT_PROBE],
+                               capture_output=True, text=True, encoding="utf-8", check=True, timeout=60)
+        _TARGET_ENVIRONMENTS[key] = json.loads(probe.stdout)
+    return dict(_TARGET_ENVIRONMENTS[key])
 
 
 def _solve_only_for(uv_policy: dict, target: Mapping[str, str]) -> None:
@@ -439,19 +449,12 @@ def enabled_plugin_entries(*, proposed_home=None, enabled=None, disabled=None,
     return entries
 
 
-def _same_dir(path: Path, tree: Path) -> bool:
-    """*path* is the directory *tree* (``os.path.samefile``: a case-insensitive filesystem's other spelling too)."""
-    try:
-        return path == tree or os.path.samefile(path, tree)
-    except OSError:
-        return False
-
-
 def selected_plugin_dir(plugins_dir: Path, name: str, *, installing: Path | None = None) -> Path | None:
     """The tree a home's selection key names: the first installed tree in *plugins_dir* the key names
-    (``hermes_cli.plugin_identity``, the loader's rule), else by path a tree discovery does not read as a
-    plugin in its own plugins dir (a manifest-less or staged one), then core's, else None."""
-    from hermes_cli.plugin_identity import installed_trees
+    (``hermes_cli.plugin_identity``, the loader's rule), else the dir it names by path there
+    (``plugin_identity.path_tree``: a manifest-less or staged tree, the home's own ``<name>`` before a core-era
+    key's catalog dir), then core's, else None."""
+    from hermes_cli.plugin_identity import installed_trees, path_tree
     from pm.plugins_state import _is_directory
 
     relative = Path(name)
@@ -461,12 +464,10 @@ def selected_plugin_dir(plugins_dir: Path, name: str, *, installing: Path | None
     named = next((tree for tree, identity in trees.items() if name in identity), None)
     if named is not None:
         return named
-    plugin_dir = plugins_dir / relative
-    if installing is not None and plugin_dir.resolve() == installing.resolve():
-        return plugin_dir
-    if any(_same_dir(plugin_dir, tree) for tree in trees) or not _is_directory(plugin_dir):
-        # a plugin there answers to other names (on a case-insensitive filesystem, a spelling of its dir too)
-        plugin_dir = paths.repo_root() / "plugins" / relative
+    by_path = path_tree(plugins_dir, name, trees, installing=installing)
+    if by_path is not None:
+        return by_path[0]
+    plugin_dir = paths.repo_root() / "plugins" / relative
     return plugin_dir if _is_directory(plugin_dir) else None
 
 
