@@ -276,6 +276,14 @@ def _start_agent_build(sid: str, session: dict) -> None:
                 agent = _make_agent(sid, key, persistence=persistence, **_deferred_build_agent_kwargs(current, session_db))
             finally:
                 _clear_session_context(tokens)
+            if expected := current.get("resume_engine_name"):
+                from agent.context_resume import require_restore_engine
+
+                try:
+                    require_restore_engine(agent, expected)
+                except Exception:
+                    agent.close()
+                    raise
             # Attach atomically against session teardown: ``session.close`` may have popped this
             # session while the expensive build was in flight, in which case teardown could not close
             # an agent that did not exist yet. Release the orphan immediately and do not keep wiring
@@ -590,8 +598,37 @@ def _load_resume_transcript(persistence, stored_id: str, *, model_history_only: 
     return raw_history, raw_history, []
 
 
+def _bounded_resume_engine(profile_home):
+    from agent.context_resume import selected_resume_engine
+
+    with _session_profile_runtime_scope({"profile_home": profile_home}, hydrate_secrets=False):
+        if _turn_isolation_enabled():
+            return None  # the worker process cannot share the preparing process's archive writer
+        return selected_resume_engine()
+
+
+def _restore_engine_history(sid, session, engine, persistence, stored_id):
+    from agent.context_resume import restore_for_engine
+
+    def cancelled():
+        return _sessions.get(sid) is not session or bool(session.get("_finalized"))
+
+    def progress(message):
+        if not cancelled():
+            _emit("session.resume_progress", sid, {"phase": "history", "status": "loading", "message": message})
+
+    key = f"memory.restore:{sid}"
+    _emit("notification.show", sid, {"text": "Restoring memory…", "level": "info", "kind": "agent",
+                                     "key": key, "id": key, "ttl_ms": None})
+    try:
+        with _session_profile_runtime_scope(session):
+            return restore_for_engine(engine, persistence, stored_id, progress=progress, cancelled=cancelled)
+    finally:
+        _emit("notification.clear", sid, {"key": key})
+
+
 def _schedule_resume_hydration(sid: str, stored_id: str, db, *, close_db: bool = False, persistence=None,
-                               model_history_only: bool = False) -> None:
+                               model_history_only: bool = False, resume_engine=None) -> None:
     """Load a cold resume's transcript off the JSON-RPC response path; releases ``persistence`` (the storage
     interface handle beside ``db``) when done."""
 
@@ -608,8 +645,12 @@ def _schedule_resume_hydration(sid: str, stored_id: str, db, *, close_db: bool =
                 # with #128508 the reopen (and its retire) no longer runs on this path.
                 if handle is not None:
                     handle.sessions.retire_undrained_queue_rows(stored_id)
-                raw_history, display_history, prefix = _load_resume_transcript(
-                    handle, stored_id, model_history_only=model_history_only)
+                if resume_engine is None:
+                    raw_history, display_history, prefix = _load_resume_transcript(
+                        handle, stored_id, model_history_only=model_history_only)
+                else:
+                    raw_history = _restore_engine_history(sid, session, resume_engine, handle, stored_id)
+                    display_history, prefix = [], []
             # Display keeps the full transcript; the model-fed history uses the
             # same canonicalization as gateway resume and the send path.
             history = canonicalize_replay_history(raw_history)
@@ -633,7 +674,6 @@ def _schedule_resume_hydration(sid: str, stored_id: str, db, *, close_db: bool =
                 return
             message = resume_failed_message(exc)
             session.update(resume_hydrating=False, resume_history_error=message, agent_error=message, agent_error_surface=None)
-            session["resume_history_ready"].set()
             session["agent_ready"].set()
             _emit("session.resume_progress", sid, {"message": message, "phase": "history", "status": "failed"})
             _emit("error", sid, {"message": message})
@@ -641,6 +681,7 @@ def _schedule_resume_hydration(sid: str, stored_id: str, db, *, close_db: bool =
                 discarded = _sessions.pop(sid, None) if _sessions.get(sid) is session else None
             if (lease := (discarded or {}).get("active_session_lease")) is not None:
                 lease.release()
+            session["resume_history_ready"].set()
         finally:
             if close_db and hasattr(db, "close"):
                 try:

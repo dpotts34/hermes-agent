@@ -160,7 +160,7 @@ def _session_key_or_err(rid, session, module: str, label: str):
 def _user_turn_indices(session):
     """(history, indices of user-originated turns) minus ephemeral scaffolding. Call under history_lock."""
     is_user = _tools_mod("session_rules.turns").user_originated_turn_view
-    history = _history_without_ephemeral_scaffolding(session.get("history", []))
+    history = _history_for_mutation(session)
     return history, [i for i, m in enumerate(history) if is_user(m) is not None]
 
 
@@ -168,7 +168,10 @@ def _rewind_prelude(rid, session, cmd: str, empty_msg: str):
     """Under history_lock: re-check busy, then (history, user_indices, None) or (None, None, error)."""
     if busy := _busy_error(rid, session, cmd):
         return None, None, busy
-    history, user_indices = _user_turn_indices(session)
+    try:
+        history, user_indices = _user_turn_indices(session)
+    except RuntimeError as exc:
+        return None, None, _err(rid, 5008, str(exc))
     if not user_indices:
         return None, None, _err(rid, 4018, empty_msg)
     return history, user_indices, None
@@ -1157,12 +1160,13 @@ def _(rid, params: dict, session) -> dict:
         # A whole-tree restore keeps the user's hand-edits unless ``all`` (main's --all), as on the owner.
         commit = _resolve_checkpoint_hash(mgr, cwd, target)
         taken = _tools_mod("agent.checkpoints.undo_hint").checkpoint_taken_at(cwd, commit)
-        result = mgr.restore(cwd, commit, file_path=file_path or None,
-                             safe=not file_path and params.get("all") is not True)
-        if result.get("success") and not file_path:
-            removed = 0
-            with session["history_lock"]:
-                history, user_indices = _user_turn_indices(session)
+        if file_path:
+            return mgr.restore(cwd, commit, file_path=file_path, safe=False)
+        removed = 0
+        with session["history_lock"]:
+            history, user_indices = _user_turn_indices(session)
+            result = mgr.restore(cwd, commit, file_path=None, safe=params.get("all") is not True)
+            if result.get("success"):
                 # Not a turn /undo kept: only one that made or followed this checkpoint.
                 if _tools_mod("agent.checkpoints.undo_hint").rollback_rewinds_newest_turn(history, user_indices, taken):
                     try:

@@ -52,7 +52,13 @@ def _apply_context_engine_selection(
     from agent.conversation_loop import _clone_message_for_send, _engine_overrides_hook
 
     engine = getattr(agent, "context_compressor", None)
+    expected = getattr(agent, "_archive_resume_engine", None)
+    archive_required = isinstance(expected, str)
+    if archive_required and getattr(engine, "name", None) != expected:
+        raise ContextEngineError("The restored memory engine is no longer active; reopen the chat")
     if not _engine_overrides_hook(engine, "select_context"):
+        if archive_required:
+            raise ContextEngineError("The restored memory engine cannot select context; reopen the chat")
         return api_messages
 
     session_label = getattr(agent, "session_id", None) or "-"
@@ -92,7 +98,9 @@ def _apply_context_engine_selection(
         selected = select_context(api_messages, **selection_kwargs)
     except ContextEngineError:
         raise
-    except Exception:
+    except Exception as exc:
+        if archive_required:
+            raise ContextEngineError("The restored memory could not select context; try again") from exc
         logger.warning(
             "Context engine select_context hook failed; using unmodified request messages (session=%s)",
             session_label, exc_info=True,
@@ -100,6 +108,8 @@ def _apply_context_engine_selection(
         return api_messages
 
     if selected is None:
+        if archive_required:
+            raise ContextEngineError("The restored memory did not supply context; try again")
         return api_messages
     # Require a NON-EMPTY list of dicts: ``all([])`` is ``True``, so a ``[]`` from a
     # buggy engine would otherwise replace the request instead of failing open.
@@ -109,6 +119,8 @@ def _apply_context_engine_selection(
         # selection too or those fields reach the provider. Dicts without them pass through as-is.
         stripped = [without_persistence_fields(m) for m in selected]
         return selected if all(a is b for a, b in zip(stripped, selected)) else stripped
+    if archive_required:
+        raise ContextEngineError("The restored memory supplied invalid context; try again")
     logger.warning(
         "Context engine select_context returned an invalid value "
         "(not a non-empty list of dicts); ignoring (session=%s)", session_label,

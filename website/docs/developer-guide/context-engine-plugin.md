@@ -110,6 +110,23 @@ An engine that keeps per-session state reads the session store through two hooks
 
 `persistence` is the agent's storage interface handle (`persistence_assembly.Persistence`): `persistence.sessions.get(session_id)`, `persistence.messages.read_transcript(session_id)` and the other repositories in the [plugin guide's replacement table](./plugins/index.md#hermes_state-deprecated-use-the-storage-interface). Hermes passes it only to a hook whose signature names `persistence` or takes `**kwargs`, so an engine whose bind takes the two arguments alone keeps working. `session_db` is the deprecated `hermes_state.SessionDB` over the same store and is removed with `hermes_state` in v0.27.0; read through `persistence` instead. An engine with a session hook that cannot take `persistence` gets a `DeprecationWarning` naming its class, once per process.
 
+### Bounded restore
+
+An engine that owns the archived conversation can implement
+`prepare_bounded_resume(session_id, *, persistence, progress=None, cancelled=None)`
+alongside `select_context`. Paged Desktop resume (without compute-host turn
+isolation) and local gateway turns then replay at most the latest user turn
+natively. If a completed turn exceeds the native replay budget, it stays in
+the engine's archive instead. Resume never rewrites the full transcript.
+
+The hook runs in the owning profile with a temporary engine instance. It must
+verify its archive against `persistence`, reconcile newer history in bounded
+batches, and finish preparing any memory needed for the next request before it
+returns. Do not retain the borrowed `persistence` handle. Report real work via
+`progress` and check `cancelled` between batches. Raise `ContextEngineError` if
+restore cannot finish. A failed restore does not fall back to full replay:
+the transcript stays readable and reopening the chat can retry.
+
 ## Per-turn context selection and observation
 
 `compress()` answers "context is too long → make it shorter". Two optional,

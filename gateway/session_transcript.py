@@ -651,11 +651,15 @@ class SessionTranscriptMixin:
         row_id = store.messages.gateway_input_owner_row(current, owner)
         return None if row_id is None else (current, row_id)
 
-    def load_transcript(self, session_id: str) -> list[dict[str, Any]]:
-        """Load all messages from a session's transcript (state.db is canonical). Reads follow the
-        same routing writes use — the in-memory reroute map, then the durable compression tip —
-        otherwise the transcript "vanishes" while every message sits under the child."""
+    def load_transcript(self, session_id: str, *, restore_engine: bool = False, cancelled=None) -> list[dict[str, Any]]:
+        """Read the durable compression tip, optionally preparing an opted-in engine for local replay."""
+        from agent.context_engine import ContextEngineError
+        from agent.context_resume import EngineReplay, restore_for_engine, selected_resume_engine
+
+        engine = selected_resume_engine() if restore_engine else None
         if not self._persistence_for_session_id(session_id):
+            if engine is not None:
+                raise ContextEngineError("Chat memory could not be restored because the transcript is unavailable")
             return []
         session_id = self._follow_reroutes(session_id)
         with contextlib.suppress(Exception):
@@ -666,8 +670,12 @@ class SessionTranscriptMixin:
             from persistence.conversation.messages import ConversationRequest
             # repair_alternation: this feeds LIVE REPLAY; heal a durable user;user wedge once here.
             store = self._persistence_for_session_id(session_id)
+            if engine is not None:
+                return EngineReplay(restore_for_engine(engine, store, session_id, cancelled=cancelled), engine.name)
             return [m.as_openai_message() for m in store.messages.read_conversation(
                 session_id, ConversationRequest(repair_alternation=True))]
+        except ContextEngineError:
+            raise
         except Exception as e:
             # Empty history is valid data; a failed canonical read is not — live-replay callers
             # must fail closed, not start from [].

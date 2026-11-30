@@ -738,18 +738,16 @@ def _resume_follow_tip(ctx: _Resume) -> None:
 
 
 def _resume_guard(ctx: _Resume) -> dict | None:
-    """Refuse a runaway transcript before any history read (sessions.max_resume_messages). Deferred /
-    omit_messages / lazy paths load the TIP segment only and are guarded tip-only (a lineage count rejected
-    exactly the well-compressed chats). Fails OPEN on errors.
-
-    Kanban worker transcripts refuse FIRST and fail CLOSED on a positive match (#68779): a
-    resumed Desktop/TUI session would be a write-capable writer with none of the dispatcher
-    ownership env, invisible to the board while a re-dispatch can start a competing writer
-    in the same workspace. One guard for every resume shape below (cold / eager / deferred /
-    lazy / live-reuse) — no slash worker is ever built for a refused session."""
+    """Keep the Kanban refusal first; only the paged Desktop path can restore from an engine."""
     from hermes_cli.kanban_resume_guard import kanban_resume_refusal
     if (kanban_refusal := kanban_resume_refusal(ctx.db, ctx.target, persistence=ctx.persistence)) is not None:
         return _err(ctx.rid, 4132, kanban_refusal)
+    ctx.resume_engine = (_bounded_resume_engine(ctx.profile_home)
+                         if ctx.omit_messages and not (ctx.eager_build or ctx.lazy)
+                         and _str_param(ctx.params, "source") == "desktop" else None)
+    if ctx.resume_engine is not None:
+        ctx.defer_history = True  # all paged Desktop resumes can restore off the response path
+        return None
     from persistence.conversation.messages import ResumeTooLarge
     from storage_limits import resolved_max_resume_messages
     tip_only = ctx.lazy or ctx.omit_messages or (ctx.defer_history and not ctx.eager_build)
@@ -846,12 +844,14 @@ def _resume_deferred(ctx: _Resume) -> dict:
                         todo_state=_todo_state_from_db(ctx.db, ctx.target))
     record.update(resume_history_ready=threading.Event(), resume_hydrating=True,
                   resume_message_count=int(ctx.found.get("message_count") or 0))
+    if ctx.resume_engine is not None:
+        record["resume_engine_name"] = ctx.resume_engine.name
     if (reused := ctx.claim(sid, record)) is not None:
         return reused
     # Desktop owns the visible transcript through bounded REST pages, not this model-history restore.
     _schedule_resume_hydration(
         sid, ctx.target, ctx.db, close_db=ctx.owns_db, persistence=ctx.persistence,
-        model_history_only=source == "desktop" and ctx.omit_messages)
+        model_history_only=source == "desktop" and ctx.omit_messages, resume_engine=ctx.resume_engine)
     ctx.owns_db, ctx.persistence = False, None  # the hydration worker now owns (and closes) the profile-scoped handles
     _schedule_session_cap_enforcement()
     return _resume_response(ctx, sid, record, info=ctx.info(cwd, overrides), messages=[],
@@ -1914,16 +1914,15 @@ def _(rid, params: dict, session: dict) -> dict:
     with session["history_lock"]:
         if session.get("running"):
             return busy
-        history = _history_without_ephemeral_scaffolding(session.get("history", []))
-        # Truncate from the last *real* user turn (not a timeline marker / compaction handoff).
         from session_rules.turns import user_originated_turn_view
-        if user_turns := sum(1 for message in history if user_originated_turn_view(message) is not None):
-            try:
+        try:
+            history = _history_for_mutation(session)
+            if user_turns := sum(1 for message in history if user_originated_turn_view(message) is not None):
                 removed = (rewound := _rewind_active_session_history(session, user_turns - 1))[2]
-            except SessionNotOwned as exc:
-                return _session_not_owned_err(rid, exc)
-            except Exception as exc:
-                return _err(rid, 5008, f"undo: {exc}")
+        except SessionNotOwned as exc:
+            return _session_not_owned_err(rid, exc)
+        except Exception as exc:
+            return _err(rid, 5008, f"undo: {exc}")
     if removed:  # Ink /retry is undo + resend and says so via ``intent`` (helper: methods_tools).
         _tui_model_friction("retry" if params.get("intent") == "retry" else "undo", session)
     return _ok(rid, {"removed": removed, **_tools_mod("tui_gateway.checkpoints").undo_hint_fields(session, rewound, params)})

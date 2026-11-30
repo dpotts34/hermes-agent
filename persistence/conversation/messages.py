@@ -591,6 +591,10 @@ class CooldownSnapshot:
             raise ValueError("an absent CooldownSnapshot cannot carry stored fields")
 
 
+RECENT_TURN_MAX_ROWS = 128
+RECENT_TURN_MAX_BYTES = 2 * 1024 * 1024
+
+
 @dataclass(frozen=True, slots=True)
 class ConversationRequest:
     """How ``read_conversation`` shapes the replay projection: the ``view``, whether to read the compression lineage root to tip (``include_lineage``), whether to run the role-alternation repair (which also keeps the ``_compressed_summary`` marker), and whether to stamp ``_row_id``."""
@@ -599,6 +603,11 @@ class ConversationRequest:
     include_lineage: bool = False
     repair_alternation: bool = False
     include_row_ids: bool = False
+    recent_turn: bool = False  # replay only the latest user-led turn, with hard row and payload bounds
+
+    def __post_init__(self) -> None:
+        if self.recent_turn and (self.include_lineage or self.view is not TranscriptView.ACTIVE):
+            raise ValueError("recent_turn requires the active tip")
 
 
 # Replay dict keys after role, content and the born-durable marker, in emission order, with the record field each maps to.

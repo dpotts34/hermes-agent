@@ -207,7 +207,8 @@ class GatewaySessionAgentMixin:
         skip_context_files = self._skip_context_files(platform_key)
         sig = runner._agent_config_signature(
             turn_route["model"], turn_route["runtime"], ctx.enabled_toolsets, combined_ephemeral,
-            cache_keys=runner._extract_cache_busting_config(ctx.user_config),
+            cache_keys={**runner._extract_cache_busting_config(ctx.user_config),
+                        "archive_resume_engine": getattr(ctx.history, "engine_name", None)},
             user_id=getattr(ctx.source, "user_id", None),
             user_id_alt=getattr(ctx.source, "user_id_alt", None),
             skip_context_files=skip_context_files,
