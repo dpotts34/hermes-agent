@@ -22,6 +22,7 @@ from gateway.config import Platform
 from gateway.platforms.base import EphemeralReply
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionSource
+from gateway.session_identity import receiving_bridge_home
 from gateway.whatsapp_identity import canonical_whatsapp_identifier
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -990,7 +991,7 @@ class GatewayBusySessionMixin:
         adapter = self._delivery_adapter_for(event.source)
         if not adapter:
             return False  # let default path handle it
-        _skill, _skill_reply = await self._busy_skill_turn(event, event.source, session_key, adapter)
+        _skill, _skill_reply = await self._busy_command_turn(event, session_key, adapter)
         if _skill:
             if _skill_reply:
                 await self._send_busy_reply(event, adapter, _skill_reply)
@@ -1369,6 +1370,18 @@ class GatewayBusySessionMixin:
         adapter._background_tasks.add(task)
         task.add_done_callback(adapter._background_tasks.discard)
 
+    async def _busy_command_turn(self, event: MessageEvent, session_key: str, adapter) -> tuple[bool, Optional[str]]:
+        """The busy handler's mid-run slash command: a plugin command registered to run beside the turn
+        (``busy_policy="dispatch"``) runs now, else a skill or bundle is queued (:meth:`_busy_skill_turn`).
+        The plugin lookup is here, not in the adapter's busy guard, because this handler already runs in the
+        message's routed profile: a shared bot's chat routed to another profile reads that one's plugins.
+        Internal events never run one: their text is a plugin's payload, not a user's command."""
+        if not event.internal:
+            handled, reply = await self._hm_busy_plugin_command(event, event.source, event.get_command())
+            if handled:
+                return handled, reply
+        return await self._busy_skill_turn(event, event.source, session_key, adapter)
+
     async def _busy_skill_turn(self, event: MessageEvent, source, session_key: str, adapter=None) -> tuple[bool, Optional[str]]:
         """A mid-run ``/<skill>`` or ``/<bundle>`` under a session authority, rewritten as on the idle
         path and queued as a turn: ``(True, reply)`` when handled (``reply`` refuses it, or is the
@@ -1464,7 +1477,7 @@ class GatewayBusySessionMixin:
         if source.chat_type == "dm" and source.platform == Platform.WHATSAPP:
             # Match the same text build_session_key keyed: WhatsApp DM chat ids are canonicalised
             # there, so a raw JID/LID alias would never line up with the stored key.
-            chat_id = canonical_whatsapp_identifier(chat_id) or chat_id
+            chat_id = canonical_whatsapp_identifier(chat_id, receiving_bridge_home(source)) or chat_id
         namespace = ":".join(own_key.split(":", 2)[:2])
         prefix = f"{namespace}:{source.platform.value}:"
         scope_id = str(getattr(source, "scope_id", None) or "") or None
