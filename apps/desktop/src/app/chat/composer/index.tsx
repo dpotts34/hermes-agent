@@ -359,6 +359,7 @@ export function ChatBar({
   onAttachPastedText,
   onPasteClipboardImage,
   onPickFiles,
+  onPickFilesOrPhotos,
   onPickFolders,
   onPickImages,
   onRemoveAttachment,
@@ -425,7 +426,7 @@ export function ChatBar({
 
   // Coarse edge: re-renders ChatBar only when the stack shows/hides, NOT on
   // every per-item status mutation or other sessions' churn (see the hook).
-  const statusPresent = useSessionStatusPresence(statusSessionId, busy)
+  const statusPresent = useSessionStatusPresence(statusSessionId, busy, queueSessionKey)
 
   // Publishes contributed micro actions for this session; the status stack
   // renders them as the pill strip at the top of the overlay lane.
@@ -1638,6 +1639,7 @@ export function ChatBar({
                       onInsertText={insertText}
                       onOpenUrlDialog={openUrlDialog}
                       onPickFiles={onPickFiles}
+                      onPickFilesOrPhotos={onPickFilesOrPhotos}
                       onPickFolders={onPickFolders}
                       onPickImages={onPickImages}
                       onQueue={() => {
