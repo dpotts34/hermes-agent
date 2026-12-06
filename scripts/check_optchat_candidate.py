@@ -31,6 +31,7 @@ CORE_TESTS = [
     "tests/hermes_cli/test_tested_fork_updates.py",
     "tests/hermes_cli/test_update_fork_sync_identity.py",
     "tests/hermes_cli/test_update_narrow_clone_refspec.py",
+    "tests/tui_gateway/test_bounded_resume_engine.py",
 ]
 
 
