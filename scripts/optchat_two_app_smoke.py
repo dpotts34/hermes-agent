@@ -164,7 +164,7 @@ def main() -> None:
             assert port > 0, log.read_text(errors="replace")[-3000:]
             dws = connect(f"ws://127.0.0.1:{port}/api/ws?token={token}", open_timeout=90, max_size=None)
             sockets.append(dws)
-            runtime = rpc(dws, "session.resume", {"session_id": sid, "eager_build": True})["session_id"]
+            runtime = rpc(dws, "session.resume", {"session_id": sid})["session_id"]
             turn("desktop", dws, runtime, "Store this second synthetic record from Desktop.")
 
             time.sleep(IDLE + 3)  # Desktop goes idle; the gateway (Hermex) continues
