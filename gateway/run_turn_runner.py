@@ -979,6 +979,10 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         from gateway.run import _build_gateway_agent_history, _message_timestamps_enabled, _select_cached_agent_history
         from gateway.run_media_append import _collect_history_media_paths
         ctx = self._ctx
+        from agent.context_resume import EngineReplay, require_restore_engine
+        bounded = isinstance(ctx.history, EngineReplay)
+        if bounded:
+            require_restore_engine(agent, ctx.history.engine_name)
         from gateway.session_api_turn import api_execution
         api = api_execution.get()
         if api is not None and api['history'] is not None:
@@ -1003,7 +1007,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         # for a reused agent bound to this exact session_id.
         # Replacing the live transcript with that shorter copy causes immediate same-session amnesia. See
         # #50502.
-        if reused_cached_agent and getattr(agent, "session_id", None) == ctx.session_id:
+        if not bounded and reused_cached_agent and getattr(agent, "session_id", None) == ctx.session_id:
             selected = _select_cached_agent_history(agent_history, getattr(agent, "_session_messages", None))
             # Consecutive lagging turns per session (cleared on /new): one lag is a blip, a streak
             # is the #114266 write outage and must escalate past a repeating WARNING.

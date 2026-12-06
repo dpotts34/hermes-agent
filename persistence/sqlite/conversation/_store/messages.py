@@ -31,6 +31,7 @@ from persistence.sqlite.conversation._store.identity import (
     _absorbed_uids_json, _restore_identity_columns, _stable_tool_key, _tool_call_uid_map, _tool_call_uid_or_none,
     _tool_call_uids_json, _uid_list,
 )
+from persistence.sqlite.conversation._store.replay_tail import recent_turn_rows
 from persistence.sqlite.conversation._store.messages_sql import (
     DISPLAY_VISIBLE_SQL, _ACTIVE_IDS_SQL, _ARCHIVE_ACTIVE_SQL, _BUMP_GENERATION_SQL, _DELETE_COMPRESSION_LOCK_SQL,
     _DISPLAY_ACTIVE_CLAUSE, _DISPLAY_INDEX_MISSING_SQL, _DISPLAY_META_ROW_SQL, _INSERT_MESSAGE_SQL, _INVALID,
@@ -1509,15 +1510,15 @@ def _display_set(holder: StoreHolder, sql: str, session_ids: list[str]) -> list[
 def get_messages_as_conversation(holder: StoreHolder, session_id: str, include_ancestors: bool = False,
                                  include_inactive: bool = False, repair_alternation: bool = False,
                                  include_row_ids: bool = False,
-                                 include_compacted: bool = False) -> list[dict[str, Any]]:
+                                 include_compacted: bool = False, recent_turn: bool = False) -> list[dict[str, Any]]:
     """Load messages in OpenAI format. ``include_compacted`` (deduped display history) is for DISPLAY reads
     only: the model-fed restore must not regrow what compaction summarized away. ``repair_alternation``
     repairs the loaded list for LIVE REPLAY callers (a durable ``user;user`` pair would re-trigger the
     per-request repair forever), preserving summary markers before repair so derivative context
     cannot merge with an original user turn; the stored transcript is never mutated."""
     display = include_compacted and not include_inactive  # removed rows too: see drop_removed
-    rows = _fetch_conversation_rows(holder,
-        _resume_lineage_ids(holder, session_id) if include_ancestors else [session_id],
+    rows = recent_turn_rows(holder, session_id) if recent_turn else _fetch_conversation_rows(
+        holder, _resume_lineage_ids(holder, session_id) if include_ancestors else [session_id],
         _active_clause(include_inactive, include_compacted), with_session_id=False, with_compacted=display)
     if include_compacted:
         rows = _dedupe_display_generations(holder, rows, drop_removed=display)

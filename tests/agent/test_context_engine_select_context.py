@@ -19,7 +19,9 @@ from __future__ import annotations
 from typing import Any, Dict, List
 from unittest.mock import MagicMock
 
-from agent.context_engine import ContextEngine
+import pytest
+
+from agent.context_engine import ContextEngine, ContextEngineError
 from agent.conversation_loop import _notify_context_engine_turn_complete
 from agent.turn_request_assembly import _apply_context_engine_selection
 
@@ -66,6 +68,17 @@ HISTORY = [{"role": "user", "content": "hello"}]
 
 # -- Host call site: _apply_context_engine_selection -----------------------
 
+
+
+def test_archive_resume_never_sends_native_replay_when_context_is_missing():
+    class ArchiveEngine(_MinimalEngine):
+        def select_context(self, *_args, **_kwargs):
+            return None
+
+    agent = _agent_with(ArchiveEngine())
+    agent._archive_resume_engine = "minimal"
+    with pytest.raises(ContextEngineError, match="did not supply context"):
+        _apply_context_engine_selection(agent, REQUEST, HISTORY, HISTORY[-1], logger=MagicMock())
 
 
 def test_base_noop_select_context_is_short_circuited_not_called():

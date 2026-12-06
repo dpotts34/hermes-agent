@@ -115,7 +115,8 @@ async def test_a_refused_local_turn_answers_with_its_refusal(project, monkeypatc
     runner._hmwa_first_contact_notes = _none
     runner._voice_channel_sidecar_note = lambda *_args: None
     runner.session_store = object()
-    runner._async_session_store = SimpleNamespace(_store=runner.session_store, load_transcript=lambda _sid: _history())
+    runner._async_session_store = SimpleNamespace(
+        _store=runner.session_store, load_transcript=lambda _sid, **_kwargs: _history())
     runner._hmwa_run_session_hygiene = lambda *args: _history()
     monkeypatch.setattr('gateway.run_turn_prepare.build_session_context', lambda *_args: None)
     entry = SimpleNamespace(yolo=None, session_id='sid', session_key='key')

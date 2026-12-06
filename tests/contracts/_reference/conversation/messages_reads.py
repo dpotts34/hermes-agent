@@ -224,6 +224,23 @@ class MessageReadsMixin(MessageBase):
     def read_conversation(self, session_id: SessionId, request: ConversationRequest = ConversationRequest()) -> tuple[ConversationMessage, ...]:
         scope = self._backend.scope
         rows = self._conversation_rows(scope, session_id, request.view, request.include_lineage)
+        if request.recent_turn:
+            from persistence.conversation.messages import RECENT_TURN_MAX_BYTES, RECENT_TURN_MAX_ROWS
+
+            rows = [row for row in rows if row.message.role != "session_meta"]
+            start = next((i for i in range(len(rows) - 1, -1, -1)
+                          if rows[i].message.role == "user" and not rows[i].message.compressed_summary
+                          and rows[i].message.display_kind in (None, "steer")), 0)
+            rows = rows[start:]
+            if len(rows) > RECENT_TURN_MAX_ROWS or sum(
+                len(json.dumps(row.message.content, ensure_ascii=False).encode()) for row in rows
+            ) > RECENT_TURN_MAX_BYTES:
+                terminal = next((row.message for row in reversed(rows)
+                                 if row.message.display_kind in (None, "steer")), None)
+                if terminal and terminal.role == "assistant" and not terminal.tool_calls and terminal.content:
+                    return ()
+                raise ValueError("The interrupted turn is too large to restore safely. Its transcript is intact; "
+                                 "finish or undo that turn before retrying.")
         return _messages(conversation_dicts(rows, include_lineage=request.include_lineage, repair_alternation=request.repair_alternation,
                                             include_row_ids=request.include_row_ids, include_summary_markers=request.repair_alternation))
 

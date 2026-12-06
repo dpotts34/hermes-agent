@@ -488,7 +488,10 @@ def _archived_user_turns(session, sid, history, cut_index, survivor_ids) -> int:
 def _truncate_history_for_submit(rid, sid, session, params, requested_rebind_ids):
     """Rewind/regenerate cut under ``history_lock``: ``(err, survivor_fields)``; the fields
     are the client rowId-rebind payload."""
-    history = _history_without_ephemeral_scaffolding(session.get("history", []))
+    try:
+        history = _history_for_mutation(session, sid)
+    except RuntimeError as exc:
+        return _err(rid, 5008, str(exc)), {}
     resolved = _resolve_truncation_ordinal(rid, sid, session, params, history)
     ordinal, cut_index, err = resolved[0], resolved[1], resolved[2]
     if err is not None:
@@ -606,6 +609,11 @@ def _truncate_history_for_submit(rid, sid, session, params, requested_rebind_ids
                     and old_row_id in requested_rebind_ids}
                 for dropped_row_id in requested_rebind_ids.intersection(old_active_row_ids):
                     row_id_map.setdefault(str(dropped_row_id), None)
+            if session.get("resume_engine_name"):
+                try:
+                    truncated = _refresh_bounded_replay(session, persistence, truncation_key)
+                except RuntimeError as exc:
+                    return _err(rid, 5008, str(exc)), {}
     session["history"] = truncated
     session["history_version"] = int(session.get("history_version", 0)) + 1
     return None, fields
@@ -849,6 +857,21 @@ def _claim_submit_turn(
     return err, fields
 
 
+def _prompt_submit_error(rid, session, params, hosted_task, hosted_terminal_callback, hosted_images,
+                         internal_hosted_submit):
+    error = (_hosted_submit_error(rid, session, hosted_task, hosted_terminal_callback, hosted_images)
+             if internal_hosted_submit else _legacy_group_fence_error(rid, session, params))
+    if error is not None or not session.get("resume_engine_name"):
+        return error
+    if not session["resume_history_ready"].is_set():
+        return _err(rid, 5032, "Restoring memory… Your message was not sent. Try again once memory is ready.")
+    if session.get("resume_history_error"):
+        return _err(rid, 5032, session["resume_history_error"])
+    if _session_uses_compute_host(session):
+        return _err(rid, 5032, "Turn isolation changed while this chat was open. Reopen it before sending.")
+    return None
+
+
 # Per-turn client surfaces that carry a model-bound note (session_notifications._hud_surface_note);
 # the canonical admission path shares the same set (gateway.session_surface).
 from gateway.session_surface import SURFACES as _CLIENT_SURFACES
@@ -890,10 +913,8 @@ def _(rid, params: dict) -> dict:
     hosted_images = params.get("_hosted_images")
     internal_hosted_submit = (
         hosted_task is not None or hosted_terminal_callback is not None or hosted_images is not None)
-    err = (
-        _hosted_submit_error(rid, session, hosted_task, hosted_terminal_callback, hosted_images)
-        if internal_hosted_submit else _legacy_group_fence_error(rid, session, params))
-    if err is not None:
+    if err := _prompt_submit_error(rid, session, params, hosted_task, hosted_terminal_callback,
+                                   hosted_images, internal_hosted_submit):
         return err
     if (limit_message := _ensure_active_session_slot(sid, session)) is not None:
         # Refused HERE — before the busy queue, db row and agent build — so a refusal

@@ -903,6 +903,33 @@ def _session_db(session: dict):
         yield None if db is _WORKDIR_DB_OPEN_FAILED else db
 
 
+def _history_for_mutation(session, fallback_sid=""):
+    if not session.get("resume_engine_name"):
+        return _history_without_ephemeral_scaffolding(session.get("history", []))
+    history = _load_durable_truncation_history(session, fallback_sid)
+    if history is None:
+        raise RuntimeError("Could not read the complete transcript for this edit; nothing was changed")
+    return history
+
+
+def _refresh_bounded_replay(session, persistence, session_key):
+    """A durable edit invalidates the archived context, not just the in-memory replay tail."""
+    from agent.context_resume import restore_for_engine, selected_resume_engine
+
+    try:
+        with _session_profile_runtime_scope(session):
+            engine = selected_resume_engine()
+            if engine is None or engine.name != session["resume_engine_name"]:
+                raise RuntimeError("The configured memory engine changed")
+            replay = restore_for_engine(engine, persistence, session_key)
+    except Exception as exc:
+        session["history"] = []
+        session["resume_history_error"] = f"History was edited, but memory did not restore: {exc}. Reopen to retry."
+        raise RuntimeError(session["resume_history_error"]) from exc
+    session.pop("resume_history_error", None)
+    return replay
+
+
 def _rewind_active_session_history(
     session: dict, user_ordinal: int, *, require_retryable: bool = False) -> tuple[list[dict], dict, int]:
     """Rewind one canonical user turn while retaining carrier scaffolding. Caller holds ``history_lock``. Persistent
@@ -913,7 +940,7 @@ def _rewind_active_session_history(
     )
 
     _require_transcript_owner(session)  # another surface may own the chat now: its transcript is not ours to cut
-    history = _history_without_ephemeral_scaffolding(session.get("history", []))
+    history = _history_for_mutation(session)
     user_indices = [i for i, m in enumerate(history) if user_originated_turn_view(m) is not None]
     if user_ordinal < 0 or user_ordinal >= len(user_indices):
         raise ValueError("target user message is no longer in session history")
@@ -930,7 +957,9 @@ def _rewind_active_session_history(
             except PersistenceError as exc:
                 exc.args = (_store_error_text(exc),)  # the undo/retry reply shows the store's refusal text
                 raise
-        installed, live_view, rewound_count = outcome.prefix, outcome.live_view, outcome.rewound_count
+            installed = (_refresh_bounded_replay(session, persistence, session_key)
+                         if session.get("resume_engine_name") else outcome.prefix)
+        live_view, rewound_count = outcome.live_view, outcome.rewound_count
     else:
         target_index = user_indices[user_ordinal]
         installed, live_view = history_before_user_originated_turn(history, target_index)

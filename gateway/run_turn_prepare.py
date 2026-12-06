@@ -800,6 +800,17 @@ class GatewayTurnPrepareMixin:
         persistence_owner: Optional[str] = None
         title_user_message: Optional[str] = None
 
+    async def _hmwa_load_turn_replay(self, session_id, source):
+        if source.platform != Platform.LOCAL:
+            return await self.async_session_store.load_transcript(session_id)
+        cancelled = threading.Event()
+        try:
+            return await self.async_session_store.load_transcript(
+                session_id, restore_engine=True, cancelled=cancelled.is_set)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
     async def _hmwa_prepare_turn(self, event, source, session_entry, session_key, _quick_key, run_generation):
         """Everything between session resolution and the agent run: session open, task-local env,
         context prompt, sidecar notes, turn lease, transcript load + hygiene, inbound text. Returns
@@ -856,13 +867,21 @@ class GatewayTurnPrepareMixin:
         # earlier would falsely recover a message that never began processing.
         await self._mark_durable_active_turn(event, session_entry.session_key)
 
+        from agent.context_engine import ContextEngineError
+
         # An unreadable store is not an empty conversation: stop before the agent invents continuity
         # from []. Restore task-local context here (before the broad cleanup finally).
         try:
-            history = await self.async_session_store.load_transcript(session_entry.session_id)
-            history = await self._hmwa_run_session_hygiene(
-                event, source, session_entry, session_key, history, _quick_key, run_generation,
-            )
+            from agent.context_resume import EngineReplay
+            history = await self._hmwa_load_turn_replay(session_entry.session_id, source)
+            if not isinstance(history, EngineReplay):
+                history = await self._hmwa_run_session_hygiene(
+                    event, source, session_entry, session_key, history, _quick_key, run_generation,
+                )
+        except ContextEngineError as exc:
+            self._clear_session_env(_session_env_tokens)
+            from gateway.session_results import record_unexecuted_failure
+            return record_unexecuted_failure(str(exc)), _session_env_tokens
         except TranscriptReadError:
             self._clear_session_env(_session_env_tokens)
             from gateway.session_results import record_unexecuted_failure
