@@ -69,10 +69,10 @@ CORE, PLUGIN, ARTIFACTS = map(Path, {repr([str(core),str(plugin),str(artifacts)]
 sys.path[:0] = [str(CORE), str(PLUGIN)]
 os.environ["TMPDIR"] = str(ARTIFACTS / "tmp")
 os.environ["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
-import agent.context_engine, optchat.store, run_agent
-SOURCES = {{m.__name__: str(Path(m.__file__).resolve()) for m in (agent.context_engine,optchat.store,run_agent)}}
+import agent.context_engine, optchat_engine.store, run_agent
+SOURCES = {{m.__name__: str(Path(m.__file__).resolve()) for m in (agent.context_engine,optchat_engine.store,run_agent)}}
 for name, source in SOURCES.items():
-    assert Path(source).is_relative_to(PLUGIN if name.startswith("optchat.") else CORE), SOURCES
+    assert Path(source).is_relative_to(PLUGIN if name.startswith("optchat_engine.") else CORE), SOURCES
 KEY = hashlib.sha256("\\0".join(sys.argv).encode()).hexdigest()[:20]
 def pytest_configure(config):
     parent = ARTIFACTS / "pytest-temp"

@@ -58,9 +58,9 @@ def main() -> None:
     idle = "" if args.without_idle_setting else f"  idle_release_seconds: {IDLE}\n"
     # The harness config already disables compression and the built-in memory.
     extra = ("auxiliary:\n  title_generation:\n    enabled: false\n"
-             "plugins:\n  enabled: [optchat]\n  isolation: in_process\n"
-             "context:\n  engine: optchat\n"
-             "optchat:\n  compression_policy: on_demand\n  chunk_limit: bytes\n  summary_concurrency: 1\n"
+             "plugins:\n  enabled: [optchat_engine]\n  isolation: in_process\n"
+             "context:\n  engine: optchat_engine\n"
+             "optchat_engine:\n  compression_policy: on_demand\n  chunk_limit: bytes\n  summary_concurrency: 1\n"
              "  merge_lanes: 1\n  summary_timeout: 20\n  settle_seconds: 30\n" + idle)
     result = {"passed": False, "surface": "real hermes gateway + Desktop hermes serve, one chat",
               "provider": "deterministic loopback HTTP provider; no real credentials", "turns": []}
@@ -72,7 +72,7 @@ def main() -> None:
             home, hermes_home = write_chaos_home(root, model.base_url, stale_timeout=600, request_timeout=600,
                                                  extra=extra)
             (hermes_home / "plugins").mkdir()
-            (hermes_home / "plugins" / "optchat").symlink_to(plugin / "optchat", target_is_directory=True)
+            (hermes_home / "plugins" / "optchat_engine").symlink_to(plugin / "optchat_engine", target_is_directory=True)
             env = hermetic_env(home, hermes_home, tag)
             for key in ("NOTIFY_SOCKET", "INVOCATION_ID", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
                         "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"):

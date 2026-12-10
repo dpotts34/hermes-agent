@@ -33,10 +33,10 @@ def main() -> None:
     sys.path[:0] = [str(core),str(plugin)]
     from tests.e2e.core.history._helpers import OFFLINE_CONFIG, Spawned, TuiGateway
     from tests.fakes.fake_llm_provider import FakeLLMServer, Text, ToolCall, write_hermes_home
-    from optchat.hermes_compat import decode_content
+    from optchat_engine.hermes_compat import decode_content
     import agent.context_engine
-    import optchat.store
-    for module, source in ((agent.context_engine,core),(optchat.store,plugin)):
+    import optchat_engine.store
+    for module, source in ((agent.context_engine,core),(optchat_engine.store,plugin)):
         assert Path(module.__file__).resolve().is_relative_to(source), module.__file__
 
     class DesktopGateway(TuiGateway):
@@ -145,10 +145,10 @@ def main() -> None:
 profiles:
   multiplex: false
 plugins:
-  enabled: [optchat]
+  enabled: [optchat_engine]
   isolation: in_process
 context:
-  engine: optchat
+  engine: optchat_engine
 memory:
   memory_enabled: false
   user_profile_enabled: false
@@ -159,7 +159,7 @@ compression:
 skills:
   creation_nudge_interval: 0
 mcp_servers: {}
-optchat:
+optchat_engine:
   view_limit: 32768
   compression_policy: on_demand
   chunk_limit: bytes
@@ -190,7 +190,7 @@ optchat:
             # model copy differs from Hermes's admitted copy.
             (home/"config.yaml").write_text("model:\n  supports_vision: true\n"+config[len("model:\n"):])
             (home/"plugins").mkdir()
-            (home/"plugins"/"optchat").symlink_to(plugin/"optchat",target_is_directory=True)
+            (home/"plugins"/"optchat_engine").symlink_to(plugin/"optchat_engine",target_is_directory=True)
             stored = None
             records = []
             seeds = [f"Store this synthetic record {index}. {fact}\n" + ("synthetic history block. " * 780)

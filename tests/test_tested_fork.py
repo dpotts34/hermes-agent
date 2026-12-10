@@ -83,7 +83,7 @@ class TestedForkPipelineTests(unittest.TestCase):
             "branch": "main",
             "upstream_repository": "NousResearch/hermes-agent",
             "upstream_branch": "main",
-            "plugin_repository": "dpotts34/Hermes-OptChat-Plugin",
+            "plugin_repository": "dpotts34/Hermes-OptChat-Engine",
             "plugin_commit": self.plugin_sha,
         }
         (repository / ".optchat-update-policy.json").write_text(
