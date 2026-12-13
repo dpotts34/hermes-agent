@@ -873,6 +873,17 @@ def user_originated_turn_view(message: Any) -> Optional[dict[str, Any]]:
     return split_user_originated_turn(message)[1]
 
 
+def absorbed_current_turn(message: Any, user_message: Any) -> bool:
+    """True when alternation repair folded ``user_message`` into ``message``.
+
+    An unanswered user row (an internal notification, say) absorbs the next prompt: the
+    survivor's content is its recorded pre-merge text, a blank line, then the prompt."""
+    if not isinstance(message, dict) or not isinstance(user_message, str) or not user_message:
+        return False
+    prefix = message.get(MERGED_TURN_PREFIX)
+    return isinstance(prefix, str) and message.get("content") == prefix + "\n\n" + user_message
+
+
 def history_before_user_originated_turn(
     messages: list[dict[str, Any]], index: int,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
