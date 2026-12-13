@@ -441,8 +441,9 @@ def local_file_layer(config_path: PathLike) -> tuple[ConfigBackend, Path]:
     """``(backend, home)`` for the LOCAL file at *config_path*, whichever backend is selected.
 
     Only for callers that must see the bytes on disk: PM's dependency runtime publishes plugin
-    selections to the local file and compare-and-swaps those bytes, and uninstall's ownership
-    check asks whether this directory holds a Hermes config. Neither carries the remote
+    selections to the local file and compare-and-swaps those bytes, uninstall's ownership
+    check asks whether this directory holds a Hermes config, and a root service command reads
+    another account's home without that account's credentials. None of them carries the remote
     backend's client nor the plane credential. Everything else goes through :func:`_route`."""
     path = Path(config_path)
     return _ExplicitFile(path), path.parent
@@ -488,6 +489,31 @@ def config_version_or_none(config_path: PathLike) -> Optional[tuple[Any, ...]]:
         return config_version(config_path)
     except OSError:
         return None
+
+
+def versioned_cache_entry(
+    cache: Mapping[str, tuple[Any, ...]],
+    path_key: str,
+    cache_key: Optional[tuple[Any, ...]],
+) -> Optional[tuple[Any, ...]]:
+    """Payload tail after ``cache_key`` when ``cache[path_key]`` starts with ``cache_key``, else ``None``."""
+    if cache_key is None:
+        return None
+    cached = cache.get(path_key)
+    n = len(cache_key)
+    if cached is None or cached[:n] != cache_key:
+        return None
+    return cached[n:]
+
+
+def versioned_cache_value(
+    cache: Mapping[str, tuple[Any, ...]],
+    path_key: str,
+    cache_key: Optional[tuple[Any, ...]],
+) -> Any:
+    """First payload item after ``cache_key`` when ``cache[path_key]`` starts with ``cache_key``, else ``None``."""
+    payload = versioned_cache_entry(cache, path_key, cache_key)
+    return payload[0] if payload is not None else None
 
 
 def version_token(version: Optional[tuple[Any, ...]]) -> float:
