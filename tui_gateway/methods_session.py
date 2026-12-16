@@ -1899,8 +1899,8 @@ def _(rid, params: dict, session: dict) -> dict:
         return busy
     removed, rewound = 0, None
     with session["history_lock"]:
-        if session.get("running"):
-            return busy
+        if error := _undo_target_error(rid, session, busy):  # ty: ignore[unresolved-reference]  # bound by rpc_dispatch
+            return error
         from session_rules.turns import user_originated_turn_view
         try:
             history = _history_for_mutation(session)
