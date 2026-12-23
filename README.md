@@ -6,7 +6,7 @@ This source is intended for the `optchat-maintenance` control branch. The runtim
 
 - Runtime fork: `dpotts34/hermes-agent`, branch `main`.
 - Official source: `NousResearch/hermes-agent`, branch `main`; the selected upstream SHA is the exact commit fetched from `refs/heads/main` for that run. There is no release tag (`upstream_tag` is JSON `null`).
-- Plugin source: `dpotts34/Hermes-OptChat-Engine` (plugin id `optchat_engine`), pinned to `8c7b7762a8948eabdcd31648700909e1bd071bdf` (branch `main`).
+- Plugin source: `dpotts34/Hermes-OptChat-Engine` (plugin id `optchat_engine`), pinned to `e7aef129d42d823e52f7a8d036376216a4a684f9` (branch `main`).
 - Integration branch: `dpotts34/hermes-agent` branch `optchat/seed`.
 - Runtime policy: `.optchat-update-policy.json` with exactly these keys and values:
 
@@ -18,7 +18,7 @@ This source is intended for the `optchat-maintenance` control branch. The runtim
     "upstream_repository": "NousResearch/hermes-agent",
     "upstream_branch": "main",
     "plugin_repository": "dpotts34/Hermes-OptChat-Engine",
-    "plugin_commit": "8c7b7762a8948eabdcd31648700909e1bd071bdf"
+    "plugin_commit": "e7aef129d42d823e52f7a8d036376216a4a684f9"
   }
   ```
 
