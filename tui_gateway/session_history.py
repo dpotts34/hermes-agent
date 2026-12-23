@@ -353,6 +353,41 @@ def _remember_tool_call_args(tool_calls: list, tool_call_args: dict) -> None:
             tool_call_args[tc_id] = (fn["name"], args)
 
 
+_SCREENSHOT_LINE_RE = re.compile(r"\[screenshot(?: detail=(?:low|high|auto))?\]")
+
+
+def _without_appended_context(m: dict) -> dict:
+    """A multimodal ask as the user sent it: context a plugin or memory injected is appended after the
+    ask and its images (``turn_context._append_multimodal_context``), which stamps the ask as ``typed_ask``.
+    Rows that do not start with their stamp (or carry none) are returned unchanged."""
+    from agent.message_metadata import typed_ask_text
+
+    ask = typed_ask_text(m)
+    content = m.get("content")
+    if not ask:
+        return m
+    if isinstance(content, str):
+        if not content.startswith(ask):
+            return m
+        kept = [ask]
+        for line in content[len(ask):].split("\n")[1:]:
+            if not _SCREENSHOT_LINE_RE.fullmatch(line):
+                break
+            kept.append(line)
+        projected = "\n".join(kept)
+        return m if projected == content else {**m, "content": projected}
+    if isinstance(content, list):
+        starts = [i for i, p in enumerate(content)
+                  if isinstance(p, dict) and p.get("type") in _HISTORY_TEXT_KINDS and p.get("text") == ask]
+        if len(starts) != 1:
+            return m
+        end = starts[0] + 1
+        while end < len(content) and isinstance(content[end], dict) and content[end].get("type") in _HISTORY_IMAGE_KINDS:
+            end += 1
+        return m if end == len(content) else {**m, "content": content[:end]}
+    return m
+
+
 def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: bool = True) -> list[dict]:
     """``image_urls=False`` is the ``inline_images=false`` projection (#116511): image parts render ``[image]``
     so a remote client's history read stays kilobytes instead of re-transmitting every stored attachment."""
@@ -377,6 +412,8 @@ def _history_to_messages(history: list[dict], *, profile_home=None, image_urls: 
         # turn's commentary too: its tool rows still render, labelled from the calls read above).
         if m.get("display_kind") == "hidden":
             continue
+        if role == "user":
+            m = _without_appended_context(m)  # injected context is not the user's words
         content_text = (_user_media_display_text(m.get("content")) if role == "user" else None)
         if content_text is None and role == "user":
             content_text = _user_image_display_text(m.get("content"))
