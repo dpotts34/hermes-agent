@@ -5,5 +5,5 @@
   "upstream_repository": "NousResearch/hermes-agent",
   "upstream_branch": "main",
   "plugin_repository": "dpotts34/Hermes-OptChat-Engine",
-  "plugin_commit": "8c7b7762a8948eabdcd31648700909e1bd071bdf"
+  "plugin_commit": "e7aef129d42d823e52f7a8d036376216a4a684f9"
 }
