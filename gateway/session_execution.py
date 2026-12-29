@@ -271,7 +271,7 @@ class GatewaySessionAgentMixin:
         if device:
             cache_keys = {**cache_keys, "user_device.fingerprint": device_fingerprint(device)}
         # An archive-backed replay builds a different agent history; switching engines rebuilds it.
-        if resume_engine := getattr(ctx.history, "engine_name", None):
+        if resume_engine := getattr(getattr(ctx, "history", None), "engine_name", None):
             cache_keys = {**cache_keys, "archive_resume_engine": resume_engine}
         sig = runner._agent_config_signature(
             turn_route["model"], turn_route["runtime"], ctx.enabled_toolsets, combined_ephemeral,

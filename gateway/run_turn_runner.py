@@ -1113,10 +1113,6 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         from gateway.run import _build_gateway_agent_history, _message_timestamps_enabled, _select_cached_agent_history
         from gateway.run_media_append import _collect_history_media_paths
         ctx = self._ctx
-        from agent.context_resume import EngineReplay, require_restore_engine
-        bounded = isinstance(ctx.history, EngineReplay)
-        if bounded:
-            require_restore_engine(agent, ctx.history.engine_name)
         from gateway.session_api_turn import api_execution
         api = api_execution.get()
         self._live_resume_history = None
@@ -1127,6 +1123,10 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 history = resume_unanswered_history(list(history), api['content'], agent)
             self._live_resume_history = history
             return history, None, _collect_history_media_paths(history)
+        from agent.context_resume import EngineReplay, require_restore_engine
+        bounded = isinstance(ctx.history, EngineReplay)
+        if bounded:
+            require_restore_engine(agent, ctx.history.engine_name)
         # Transcript rows ({role, content, timestamp}) lose timestamps; interrupt-path agent messages
         # (tool_calls/tool_call_id/reasoning) pass through intact so the API sees valid assistant→tool
         # sequences. Telegram observed=True rows are withheld from replayable history and attached to
